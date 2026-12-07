@@ -72,4 +72,40 @@ El pipeline de GitHub Actions se dispara automáticamente ante `push` y `pull_re
 
 ## 4. Hito 3: Infraestructura como Código (Terraform)
 
-La infraestructura en Microsoft Azure (red, cómputo, persistencia y estado remoto) se define con Terraform en [`infra/terraform/`](infra/terraform/). La documentación completa, incluido el experimento del patrón *Reconciler* (drift → plan → apply) y la verificación de `terraform destroy`, está en [`infra/terraform/README.md`](infra/terraform/README.md).
+La infraestructura en **Microsoft Azure** (red, cómputo, persistencia y estado remoto) se define con Terraform en [`infra/terraform/`](infra/terraform/). La documentación técnica completa está en [`infra/terraform/README.md`](infra/terraform/README.md). A continuación, las evidencias del experimento del patrón *Reconciler* y del *teardown*.
+
+### 4.1 Estado deseado
+Tras `terraform apply`, la aplicación queda desplegada en una máquina virtual de Azure y accesible por su IP pública.
+
+![Salida de terraform apply y outputs](docs/hito3/img/01-apply.png)
+
+![Aplicación funcionando](docs/hito3/img/00-app-funcionando.png)
+
+Reglas originales del grupo de seguridad `car-rental-web-nsg` (solo HTTP 80 y SSH desde mi IP):
+
+![NSG original](docs/hito3/img/02-nsg-original.png)
+
+### 4.2 Inducción de drift
+Desde el portal de Azure añadí a mano la regla `drift-manual` (TCP 8080, prioridad 200), que no existe en el código.
+
+![Drift en el portal](docs/hito3/img/03-drift-portal.png)
+
+### 4.3 Fase de observación
+`terraform plan` detecta la discrepancia: la regla `drift-manual` aparece marcada con `-` (se eliminaría para volver al estado declarado).
+
+![Plan con drift](docs/hito3/img/04-plan-drift.png)
+
+### 4.4 Fase de reconciliación
+Tras `terraform apply`, la regla manual desaparece y `terraform plan` confirma que la infraestructura vuelve a coincidir con el código.
+
+![Reconciliado: No changes](docs/hito3/img/05-apply-reconcilia.png)
+
+### 4.5 Verificación de apagado (teardown)
+`terraform destroy` elimina los 15 recursos y `az group exists` confirma que el grupo de recursos ya no existe, por lo que no quedan costes activos.
+
+![Plan de destrucción](docs/hito3/img/06-destroy1.png)
+
+![Destroy complete](docs/hito3/img/06-destroy2.png)
+
+![Grupo de recursos inexistente](docs/hito3/img/06-destroy3.png)
+

@@ -68,17 +68,36 @@ terraform output
 ```
 **Traza:**
 ```text
-(PEGAR AQUÍ la salida de terraform apply y terraform output)
+Apply complete! Resources: 2 added, 0 changed, 0 destroyed.
+
+Outputs:
+
+app_url = "http://158.158.46.109"
+data_disk_id = "/subscriptions/02511a7a-f326-4d2d-b879-c6430cd0f57d/resourceGroups/rg-car-rental-hito3/providers/Microsoft.Compute/disks/car-rental-disco-datos"
+nsg_name = "car-rental-web-nsg"
+public_ip = "158.158.46.109"
+resource_group = "rg-car-rental-hito3"
+ssh_command = "ssh azureuser@158.158.46.109"
 ```
-**Captura:** ![Estado deseado](../../docs/hito3/img/01-apply.png)
-**Captura (aplicación funcionando):** ![App](../../docs/hito3/img/00-app-funcionando.png)
-**Captura (reglas originales del NSG en el portal):** ![NSG original](../../docs/hito3/img/02-nsg-original.png)
+**Captura (`apply` y `output`):**
+
+![Estado deseado](../../docs/hito3/img/01-apply.png)
+
+**Captura (aplicación funcionando en `http://158.158.46.109`):**
+
+![App](../../docs/hito3/img/00-app-funcionando.png)
+
+**Captura (reglas originales del NSG en el portal: solo `http-aplicacion` y `ssh-administrador`):**
+
+![NSG original](../../docs/hito3/img/02-nsg-original.png)
 
 ### 4.2 Inducción de drift (a mano, en el portal web)
 En el portal de Azure → *Grupos de seguridad de red* → `car-rental-web-nsg` → *Reglas de seguridad de entrada* → **Agregar**:
 `Origen: Any · Puerto de destino: 8080 · Protocolo: TCP · Acción: Permitir · Prioridad: 200 · Nombre: drift-manual` y guardar.
 
-**Captura:** ![Drift](../../docs/hito3/img/03-drift-portal.png)
+**Captura (aparece la regla manual `drift-manual`, prioridad 200, puerto 8080):**
+
+![Drift](../../docs/hito3/img/03-drift-portal.png)
 
 ### 4.3 Fase de observación
 ```bash
@@ -88,9 +107,22 @@ Terraform refresca el estado real y detecta que el grupo de seguridad ya no coin
 
 **Traza:**
 ```text
-(PEGAR AQUÍ la salida de terraform plan)
+# Extracto: la regla creada a mano se marca con "-" (se eliminaría)
+- {
+    - access                                 = "Allow"
+    - destination_port_range                 = "8080"
+    - direction                              = "Inbound"
+    - name                                   = "drift-manual"
+    - priority                               = 200
+    - protocol                               = "Tcp"
+    - source_address_prefix                  = "*"
+    - source_port_range                      = "*"
+    ...
+  },
 ```
-**Captura:** ![Plan con drift](../../docs/hito3/img/04-plan-drift.png)
+**Captura:**
+
+![Plan con drift](../../docs/hito3/img/04-plan-drift.png)
 
 ### 4.4 Fase de reconciliación
 ```bash
@@ -102,7 +134,15 @@ terraform apply
 ```
 Comprobación: en el portal la regla `drift-manual` ha desaparecido y `terraform plan` ahora dice `No changes`.
 
-**Captura:** ![Reconciliado](../../docs/hito3/img/05-apply-reconcilia.png)
+**Traza (`terraform plan` tras reconciliar):**
+```text
+No changes. Your infrastructure matches the configuration.
+
+Terraform has compared your real infrastructure against your configuration and found no differences, so no changes are needed.
+```
+**Captura (infraestructura de nuevo igual al código):**
+
+![Reconciliado](../../docs/hito3/img/05-apply-reconcilia.png)
 
 ---
 
@@ -112,16 +152,31 @@ terraform destroy
 ```
 **Traza:**
 ```text
-(PEGAR AQUÍ la salida final: "Destroy complete! Resources: N destroyed.")
+Plan: 0 to add, 0 to change, 15 to destroy.
+...
+azurerm_resource_group.this: Destruction complete after 21s
+Releasing state lock. This may take a few moments...
+
+Destroy complete! Resources: 15 destroyed.
 ```
-**Captura del portal sin el grupo de recursos `rg-car-rental-hito3`:** ![Destroy](../../docs/hito3/img/06-destroy.png)
+**Captura del plan de destrucción (15 recursos):**
+
+![Plan de destrucción](../../docs/hito3/img/06-destroy1.png)
+
+**Captura de `Destroy complete! Resources: 15 destroyed.`:**
+
+![Destroy completo](../../docs/hito3/img/06-destroy2.png)
+
+**Captura de la comprobación por CLI (`az group exists` devuelve `false`):**
+
+![Grupo de recursos inexistente](../../docs/hito3/img/06-destroy3.png)
 
 Comprobación extra por CLI:
 ```bash
 az group exists --name rg-car-rental-hito3
 az resource list --resource-group rg-car-rental-hito3 --output table
 ```
-La primera debe devolver `false` y la segunda un error de grupo inexistente. El almacén del estado (`rg-car-rental-tfstate`) se conserva (céntimos); para eliminarlo: `az group delete --name rg-car-rental-tfstate`.
+`az group exists` devolvió `false`: el grupo de recursos ya no existe. El almacén del estado (`rg-car-rental-tfstate`) se conserva (céntimos); para eliminarlo: `az group delete --name rg-car-rental-tfstate`.
 
 ## 6. Cumplimiento del enunciado
 | Requisito | Dónde |
