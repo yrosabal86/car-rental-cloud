@@ -1,6 +1,12 @@
-variable "aws_region" {
-  type    = string
-  default = "eu-west-1"
+variable "subscription_id" {
+  description = "ID de tu suscripcion de Azure"
+  type        = string
+}
+
+variable "location" {
+  description = "Region de Azure permitida en tu suscripcion"
+  type        = string
+  default     = "spaincentral"
 }
 
 variable "project_name" {

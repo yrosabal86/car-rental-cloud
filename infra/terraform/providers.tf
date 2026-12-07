@@ -1,27 +1,20 @@
 terraform {
-  required_version = ">= 1.10.0" # 1.10 introduce el bloqueo de estado nativo en S3 (use_lockfile)
+  required_version = ">= 1.6.0"
 
   required_providers {
-    aws = {
-      source  = "hashicorp/aws"
-      version = "~> 5.0"
+    azurerm = {
+      source  = "hashicorp/azurerm"
+      version = "~> 4.0"
     }
   }
 
-  # Backend remoto en S3. Los valores (bucket, key, region...) NO van aqui:
-  # se pasan con `terraform init -backend-config=backend.hcl` (ver backend.hcl.example).
-  backend "s3" {}
+  # Backend remoto en Azure Blob Storage (el bloqueo del estado es automatico: lease del blob).
+  # Los valores NO van aqui: se pasan con `terraform init -backend-config=backend.hcl`.
+  backend "azurerm" {}
 }
 
-provider "aws" {
-  region = var.aws_region
+provider "azurerm" {
+  features {}
 
-  # Etiquetas que se aplican automaticamente a TODOS los recursos
-  default_tags {
-    tags = {
-      Proyecto   = "car-rental-cloud"
-      Hito       = "3"
-      GestionPor = "terraform"
-    }
-  }
+  subscription_id = var.subscription_id
 }

@@ -3,9 +3,9 @@
 services:
   frontend:
     ports:
-      - "80:8080" # web publica en el puerto 80 de la instancia
+      - "80:8080" # web publica en el puerto 80 de la maquina
 
   postgres:
     volumes:
-      # Datos en el volumen EBS (montado en /mnt/data) en vez de en un volumen local de Docker
-      - /mnt/data/pgdata:/var/lib/postgresql/data
+      # Datos en el disco gestionado (montado en /datos) en vez de en un volumen local de Docker
+      - /datos/pgdata:/var/lib/postgresql/data

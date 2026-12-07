@@ -2,7 +2,15 @@ variable "name" {
   type = string
 }
 
-variable "vpc_cidr" {
+variable "location" {
+  type = string
+}
+
+variable "resource_group_name" {
+  type = string
+}
+
+variable "vnet_cidr" {
   type = string
 }
 
@@ -18,6 +26,10 @@ variable "admin_cidr" {
   type = string
 }
 
-variable "web_allowed_cidrs" {
-  type = list(string)
+variable "web_source_address" {
+  type = string
+}
+
+variable "tags" {
+  type = map(string)
 }

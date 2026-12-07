@@ -2,10 +2,18 @@ variable "name" {
   type = string
 }
 
-variable "availability_zone" {
+variable "location" {
+  type = string
+}
+
+variable "resource_group_name" {
   type = string
 }
 
 variable "size_gb" {
   type = number
+}
+
+variable "tags" {
+  type = map(string)
 }

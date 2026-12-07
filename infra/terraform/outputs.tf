@@ -1,29 +1,29 @@
 output "app_url" {
-  description = "URL de la aplicacion (tarda 3-6 min tras el apply en estar lista)"
+  description = "URL de la aplicacion (tarda 4-8 min tras el apply en estar lista)"
   value       = "http://${module.compute.public_ip}"
 }
 
 output "public_ip" {
-  description = "IP publica de la instancia"
+  description = "IP publica de la maquina"
   value       = module.compute.public_ip
 }
 
 output "ssh_command" {
   description = "Comando para entrar por SSH"
-  value       = "ssh ubuntu@${module.compute.public_ip}"
+  value       = "ssh azureuser@${module.compute.public_ip}"
 }
 
-output "vpc_id" {
-  description = "ID de la VPC"
-  value       = module.network.vpc_id
+output "resource_group" {
+  description = "Grupo de recursos del hito"
+  value       = azurerm_resource_group.this.name
 }
 
-output "security_group_id" {
-  description = "ID del grupo de seguridad web (el que se modifica en el experimento de drift)"
-  value       = module.network.web_security_group_id
+output "nsg_name" {
+  description = "Grupo de seguridad de red (el que se modifica en el experimento de drift)"
+  value       = module.network.nsg_name
 }
 
-output "data_volume_id" {
-  description = "ID del volumen EBS de datos"
-  value       = module.storage.volume_id
+output "data_disk_id" {
+  description = "ID del disco de datos"
+  value       = module.storage.disk_id
 }

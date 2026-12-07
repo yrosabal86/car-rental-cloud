@@ -1,61 +1,68 @@
-# Ubuntu 24.04 LTS oficial de Canonical (la mas reciente en la region)
-data "aws_ami" "ubuntu" {
-  most_recent = true
-  owners      = ["099720109477"] # Canonical
+resource "azurerm_public_ip" "this" {
+  name                = "${var.name}-ip"
+  location            = var.location
+  resource_group_name = var.resource_group_name
+  allocation_method   = "Static"
+  sku                 = "Standard"
+  tags                = var.tags
+}
 
-  filter {
-    name   = "name"
-    values = ["ubuntu/images/hvm-ssd-gp3/ubuntu-noble-24.04-amd64-server-*"]
-  }
+resource "azurerm_network_interface" "this" {
+  name                = "${var.name}-nic"
+  location            = var.location
+  resource_group_name = var.resource_group_name
+  tags                = var.tags
 
-  filter {
-    name   = "virtualization-type"
-    values = ["hvm"]
+  ip_configuration {
+    name                          = "interna"
+    subnet_id                     = var.subnet_id
+    private_ip_address_allocation = "Dynamic"
+    public_ip_address_id          = azurerm_public_ip.this.id
   }
 }
 
-resource "aws_key_pair" "this" {
-  key_name   = "${var.name}-key"
-  public_key = var.ssh_public_key
-}
+resource "azurerm_linux_virtual_machine" "app" {
+  name                            = "${var.name}-vm"
+  location                        = var.location
+  resource_group_name             = var.resource_group_name
+  size                            = var.vm_size
+  admin_username                  = "azureuser"
+  disable_password_authentication = true
+  network_interface_ids           = [azurerm_network_interface.this.id]
+  tags                            = var.tags
 
-resource "aws_instance" "app" {
-  ami                         = data.aws_ami.ubuntu.id
-  instance_type               = var.instance_type
-  subnet_id                   = var.subnet_id
-  vpc_security_group_ids      = [var.security_group_id]
-  key_name                    = aws_key_pair.this.key_name
-  associate_public_ip_address = true
+  admin_ssh_key {
+    username   = "azureuser"
+    public_key = var.ssh_public_key
+  }
 
-  # Script de arranque: instala Docker, monta el EBS, clona el repo y lanza compose
-  user_data = templatefile("${path.module}/user_data.sh.tpl", {
-    volume_id_nodash  = replace(var.data_volume_id, "-", "")
+  os_disk {
+    caching              = "ReadWrite"
+    storage_account_type = "StandardSSD_LRS"
+    disk_size_gb         = 30
+  }
+
+  # Ubuntu 24.04 LTS oficial de Canonical
+  source_image_reference {
+    publisher = "Canonical"
+    offer     = "ubuntu-24_04-lts"
+    sku       = "server"
+    version   = "latest"
+  }
+
+  # Script de arranque: instala Docker, monta el disco, clona el repo y lanza compose
+  custom_data = base64encode(templatefile("${path.module}/user_data.sh.tpl", {
     repo_url          = var.repo_url
     repo_branch       = var.repo_branch
     postgres_password = var.postgres_password
     jwt_secret        = var.jwt_secret
     internal_api_key  = var.internal_api_key
-  })
-  user_data_replace_on_change = true
-
-  # IMDSv2 obligatorio (evita robo de credenciales por SSRF)
-  metadata_options {
-    http_endpoint = "enabled"
-    http_tokens   = "required"
-  }
-
-  root_block_device {
-    volume_size = 20
-    volume_type = "gp3"
-    encrypted   = true
-  }
-
-  tags = { Name = "${var.name}-app" }
+  }))
 }
 
-resource "aws_volume_attachment" "data" {
-  device_name                    = "/dev/sdf"
-  volume_id                      = var.data_volume_id
-  instance_id                    = aws_instance.app.id
-  stop_instance_before_detaching = true # desmonta limpio al hacer destroy
+resource "azurerm_virtual_machine_data_disk_attachment" "data" {
+  managed_disk_id    = var.data_disk_id
+  virtual_machine_id = azurerm_linux_virtual_machine.app.id
+  lun                = 0
+  caching            = "ReadWrite"
 }

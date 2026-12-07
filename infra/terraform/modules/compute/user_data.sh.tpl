@@ -8,15 +8,15 @@ apt-get update -y
 apt-get install -y docker.io docker-compose-v2 git
 systemctl enable --now docker
 
-# Swap de 2 GB: el build de React/Vite lo agradece en instancias pequenas
+# Swap de 2 GB: el build de React/Vite lo agradece
 fallocate -l 2G /swapfile
 chmod 600 /swapfile
 mkswap /swapfile
 swapon /swapfile
 echo '/swapfile none swap sw 0 0' >> /etc/fstab
 
-# Volumen EBS de datos: esperar a que aparezca, formatear solo la primera vez y montar
-DEVICE="/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${volume_id_nodash}"
+# Disco de datos (LUN 0): esperar a que aparezca, formatear solo la primera vez y montar en /datos
+DEVICE="/dev/disk/azure/scsi1/lun0"
 for i in $(seq 1 60); do
   [ -e "$DEVICE" ] && break
   sleep 5
@@ -24,10 +24,10 @@ done
 if ! blkid "$DEVICE"; then
   mkfs.ext4 -L pgdata "$DEVICE"
 fi
-mkdir -p /mnt/data
-echo "LABEL=pgdata /mnt/data ext4 defaults,nofail 0 2" >> /etc/fstab
+mkdir -p /datos
+echo "LABEL=pgdata /datos ext4 defaults,nofail 0 2" >> /etc/fstab
 mount -a
-mkdir -p /mnt/data/pgdata
+mkdir -p /datos/pgdata
 
 # Codigo de la aplicacion
 git clone --depth 1 --branch "${repo_branch}" "${repo_url}" /opt/car-rental
@@ -43,5 +43,5 @@ SEED_DEMO_DATA=true
 ENVEOF
 chmod 600 .env
 
-# compose.yaml (hito 2) + compose.cloud.yaml (puerto 80 y datos en el EBS)
+# compose.yaml (hito 2) + compose.cloud.yaml (puerto 80 y datos en el disco)
 docker compose -f compose.yaml -f compose.cloud.yaml up -d --build

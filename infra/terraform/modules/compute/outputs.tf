@@ -1,7 +1,7 @@
 output "public_ip" {
-  value = aws_instance.app.public_ip
+  value = azurerm_public_ip.this.ip_address
 }
 
-output "instance_id" {
-  value = aws_instance.app.id
+output "vm_id" {
+  value = azurerm_linux_virtual_machine.app.id
 }

@@ -1,36 +1,58 @@
-# Capa de RED: VPC, subredes, rutas y grupo de seguridad
+locals {
+  tags = {
+    Proyecto   = "car-rental-cloud"
+    Hito       = "3"
+    GestionPor = "terraform"
+  }
+}
+
+# Grupo de recursos: contenedor de todo lo del hito (borrarlo borra todo)
+resource "azurerm_resource_group" "this" {
+  name     = "rg-${var.project_name}-hito3"
+  location = var.location
+  tags     = local.tags
+}
+
+# Capa de RED: red virtual, subredes, rutas y grupo de seguridad
 module "network" {
   source = "./modules/network"
 
   name                = var.project_name
-  vpc_cidr            = var.vpc_cidr
+  location            = azurerm_resource_group.this.location
+  resource_group_name = azurerm_resource_group.this.name
+  vnet_cidr           = var.vnet_cidr
   public_subnet_cidr  = var.public_subnet_cidr
   private_subnet_cidr = var.private_subnet_cidr
   admin_cidr          = var.admin_cidr
-  web_allowed_cidrs   = var.web_allowed_cidrs
+  web_source_address  = var.web_source_address
+  tags                = local.tags
 }
 
-# Capa de PERSISTENCIA: volumen EBS cifrado para los datos de PostgreSQL
+# Capa de PERSISTENCIA: disco gestionado (cifrado por defecto) para PostgreSQL
 module "storage" {
   source = "./modules/storage"
 
-  name              = var.project_name
-  availability_zone = module.network.availability_zone
-  size_gb           = var.data_volume_size_gb
+  name                = var.project_name
+  location            = azurerm_resource_group.this.location
+  resource_group_name = azurerm_resource_group.this.name
+  size_gb             = var.data_disk_size_gb
+  tags                = local.tags
 }
 
-# Capa de COMPUTO: instancia EC2 que ejecuta la aplicacion con Docker Compose
+# Capa de COMPUTO: maquina virtual que ejecuta la aplicacion con Docker Compose
 module "compute" {
   source = "./modules/compute"
 
-  name              = var.project_name
-  instance_type     = var.instance_type
-  subnet_id         = module.network.public_subnet_id
-  security_group_id = module.network.web_security_group_id
-  ssh_public_key    = var.ssh_public_key
-  data_volume_id    = module.storage.volume_id
-  repo_url          = var.repo_url
-  repo_branch       = var.repo_branch
+  name                = var.project_name
+  location            = azurerm_resource_group.this.location
+  resource_group_name = azurerm_resource_group.this.name
+  vm_size             = var.vm_size
+  subnet_id           = module.network.public_subnet_id
+  ssh_public_key      = var.ssh_public_key
+  data_disk_id        = module.storage.disk_id
+  repo_url            = var.repo_url
+  repo_branch         = var.repo_branch
+  tags                = local.tags
 
   postgres_password = var.postgres_password
   jwt_secret        = var.jwt_secret

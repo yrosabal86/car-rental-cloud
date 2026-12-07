@@ -1,4 +1,11 @@
-output "state_bucket" {
-  description = "Nombre del bucket: ponlo en backend.hcl"
-  value       = aws_s3_bucket.state.bucket
+output "resource_group_name" {
+  value = azurerm_resource_group.state.name
+}
+
+output "storage_account_name" {
+  value = azurerm_storage_account.state.name
+}
+
+output "container_name" {
+  value = azurerm_storage_container.state.name
 }

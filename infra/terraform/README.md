@@ -1,46 +1,50 @@
 # Hito 3 — Infraestructura como Código (Terraform) y Reconciler Pattern
 
-Despliegue en **AWS** de la aplicación Car Rental (Hito 2) con Terraform: red, cómputo y persistencia, estado remoto con bloqueo, experimento de *drift* y *teardown*.
+Despliegue en **Microsoft Azure** (suscripción *Azure for Students*) de la aplicación Car Rental (Hito 2) con Terraform: red, cómputo y persistencia, estado remoto con bloqueo, experimento de *drift* y *teardown*.
 
 ## 1. Qué se crea
 
 | Capa | Recurso | Detalle |
 |---|---|---|
-| Red | VPC `10.0.0.0/16`, subred pública y subred privada, Internet Gateway, 2 tablas de rutas | La privada no tiene salida a Internet (reservada para datos) |
-| Red | Security Group `car-rental-web-sg` | HTTP 80 público; SSH 22 **solo desde mi IP** (`admin_cidr`); 8001, 8002 y 5432 **no** se exponen |
-| Cómputo | 1 × EC2 Ubuntu 24.04 (`t3.small`) | IMDSv2 obligatorio, disco raíz cifrado, arranca la app con Docker Compose |
-| Persistencia | 1 × volumen EBS gp3 cifrado (10 GB) | Montado en `/mnt/data`; ahí guarda PostgreSQL sus datos |
-| Estado | Bucket S3 con versionado y cifrado | Bloqueo nativo con `use_lockfile` |
+| Red | Red virtual `10.0.0.0/16`, subred pública y subred privada, 2 tablas de rutas | La privada no tiene salida a Internet (ruta `0.0.0.0/0` a `None`) |
+| Red | Grupo de seguridad `car-rental-web-nsg` | HTTP 80 público; SSH 22 **solo desde mi IP** (`admin_cidr`); el resto, denegado por defecto (8001, 8002 y 5432 **no** se exponen) |
+| Cómputo | 1 × máquina virtual Ubuntu 24.04 (`Standard_B2s`) | Solo acceso SSH por clave (sin contraseña); arranca la app con Docker Compose |
+| Persistencia | 1 × disco gestionado (16 GB, cifrado en reposo) | Montado en `/datos`; ahí guarda PostgreSQL sus datos |
+| Estado | Cuenta de almacenamiento con contenedor privado y versionado | Bloqueo automático (lease del blob) |
+
+Todo vive en el grupo de recursos `rg-car-rental-hito3`, de modo que destruirlo no deja nada atrás.
 
 ```
 infra/terraform/
 ├── providers.tf   main.tf   variables.tf   outputs.tf
 ├── backend.hcl.example   terraform.tfvars.example
-├── bootstrap/     (crea el bucket del estado, una sola vez)
+├── bootstrap/     (crea el almacén del estado, una sola vez)
 └── modules/ network/  storage/  compute/
 ```
 
 ## 2. Secretos y credenciales
 - Las contraseñas (`postgres_password`, `jwt_secret`, `internal_api_key`) son variables `sensitive` **sin valor por defecto**.
 - Sus valores van en `terraform.tfvars`, que está en `.gitignore` (igual que `*.tfstate` y `backend.hcl`).
-- Las credenciales de AWS no están en el código: se usan las del AWS CLI (`aws configure` o `aws sso login`).
-- Limitación conocida: los secretos viajan en el `user_data` de la instancia. El estado está cifrado en S3, pero una mejora futura sería AWS SSM Parameter Store / Secrets Manager.
+- No hay credenciales de Azure en el código: Terraform usa la sesión de Azure CLI (`az login`).
+- Limitación conocida: los secretos viajan en el `custom_data` de la máquina. El estado está en un contenedor privado, pero una mejora futura sería Azure Key Vault.
 
 ## 3. Cómo reproducirlo
 
 ```bash
-# 0) Requisitos: Terraform >= 1.10, AWS CLI con credenciales, clave SSH
-aws sts get-caller-identity
+# 0) Requisitos: Terraform >= 1.6, Azure CLI, clave SSH RSA
+az login
+az account show --query id -o tsv      # ID de la suscripcion
 
-# 1) Bucket del estado remoto (una sola vez)
+# 1) Almacén del estado remoto (una sola vez)
 cd infra/terraform/bootstrap
+cp terraform.tfvars.example terraform.tfvars   # poner subscription_id y region
 terraform init && terraform apply
-# anota el nombre del bucket
+# anota resource_group_name, storage_account_name y container_name
 
 # 2) Configurar backend y variables
 cd ..
-cp backend.hcl.example backend.hcl            # poner el bucket
-cp terraform.tfvars.example terraform.tfvars  # poner IP, clave SSH, repo y secretos
+cp backend.hcl.example backend.hcl            # poner los valores del paso 1
+cp terraform.tfvars.example terraform.tfvars  # poner suscripcion, IP, clave SSH, repo y secretos
 
 # 3) Desplegar
 terraform init -backend-config=backend.hcl
@@ -49,7 +53,7 @@ terraform plan -out tfplan
 terraform apply tfplan
 ```
 
-Tras el `apply`, esperar 3-6 minutos y abrir `app_url`. Si algo falla: `ssh ubuntu@<ip>` y `sudo tail -f /var/log/user-data.log`.
+Tras el `apply`, esperar 4-8 minutos y abrir `app_url`. Si algo falla: `ssh azureuser@<ip>` y `sudo tail -f /var/log/user-data.log`.
 
 ---
 
@@ -67,19 +71,20 @@ terraform output
 (PEGAR AQUÍ la salida de terraform apply y terraform output)
 ```
 **Captura:** ![Estado deseado](../../docs/hito3/img/01-apply.png)
-**Captura (SG original en la consola AWS):** ![SG original](../../docs/hito3/img/02-sg-original.png)
+**Captura (aplicación funcionando):** ![App](../../docs/hito3/img/00-app-funcionando.png)
+**Captura (reglas originales del NSG en el portal):** ![NSG original](../../docs/hito3/img/02-nsg-original.png)
 
-### 4.2 Inducción de drift (a mano, en la consola web)
-En la consola de AWS → EC2 → Security Groups → `car-rental-web-sg` → *Edit inbound rules* → añadir:
-`Custom TCP · puerto 8080 · origen 0.0.0.0/0` y guardar.
+### 4.2 Inducción de drift (a mano, en el portal web)
+En el portal de Azure → *Grupos de seguridad de red* → `car-rental-web-nsg` → *Reglas de seguridad de entrada* → **Agregar**:
+`Origen: Any · Puerto de destino: 8080 · Protocolo: TCP · Acción: Permitir · Prioridad: 200 · Nombre: drift-manual` y guardar.
 
-**Captura:** ![Drift](../../docs/hito3/img/03-drift-consola.png)
+**Captura:** ![Drift](../../docs/hito3/img/03-drift-portal.png)
 
 ### 4.3 Fase de observación
 ```bash
 terraform plan
 ```
-Terraform refresca el estado real y detecta que el grupo de seguridad ya no coincide con el código. Debe aparecer algo como `~ resource "aws_security_group" "web"` con un bloque `- ingress { ... from_port = 8080 ... }` (la regla manual se eliminaría).
+Terraform refresca el estado real y detecta que el grupo de seguridad ya no coincide con el código. Debe aparecer `~ resource "azurerm_network_security_group" "web"` con la regla `drift-manual` marcada para eliminarse (`-`).
 
 **Traza:**
 ```text
@@ -95,7 +100,7 @@ terraform apply
 ```text
 (PEGAR AQUÍ la salida de terraform apply)
 ```
-Comprobación: volver a la consola y ver que la regla del 8080 ha desaparecido; `terraform plan` ahora dice `No changes`.
+Comprobación: en el portal la regla `drift-manual` ha desaparecido y `terraform plan` ahora dice `No changes`.
 
 **Captura:** ![Reconciliado](../../docs/hito3/img/05-apply-reconcilia.png)
 
@@ -109,14 +114,14 @@ terraform destroy
 ```text
 (PEGAR AQUÍ la salida final: "Destroy complete! Resources: N destroyed.")
 ```
-**Captura de la consola AWS sin la instancia, el volumen ni la VPC:** ![Destroy](../../docs/hito3/img/06-destroy.png)
+**Captura del portal sin el grupo de recursos `rg-car-rental-hito3`:** ![Destroy](../../docs/hito3/img/06-destroy.png)
 
 Comprobación extra por CLI:
 ```bash
-aws ec2 describe-instances --filters "Name=tag:Proyecto,Values=car-rental-cloud" "Name=instance-state-name,Values=running,pending,stopped" --query "Reservations[].Instances[].InstanceId"
-aws ec2 describe-volumes --filters "Name=tag:Proyecto,Values=car-rental-cloud" --query "Volumes[].VolumeId"
+az group exists --name rg-car-rental-hito3
+az resource list --resource-group rg-car-rental-hito3 --output table
 ```
-Ambas deben devolver `[]`. El bucket de estado se conserva (coste de céntimos); si quieres eliminarlo, vacíalo y ejecuta `terraform destroy` en `bootstrap/`.
+La primera debe devolver `false` y la segunda un error de grupo inexistente. El almacén del estado (`rg-car-rental-tfstate`) se conserva (céntimos); para eliminarlo: `az group delete --name rg-car-rental-tfstate`.
 
 ## 6. Cumplimiento del enunciado
 | Requisito | Dónde |

@@ -1,8 +1,13 @@
 # ---------- General ----------
-variable "aws_region" {
-  description = "Region de AWS donde se despliega la infraestructura"
+variable "subscription_id" {
+  description = "ID de tu suscripcion de Azure (az account show --query id -o tsv)"
   type        = string
-  default     = "eu-west-1"
+}
+
+variable "location" {
+  description = "Region de Azure. Azure for Students limita las regiones permitidas."
+  type        = string
+  default     = "spaincentral"
 }
 
 variable "project_name" {
@@ -12,14 +17,14 @@ variable "project_name" {
 }
 
 # ---------- Red ----------
-variable "vpc_cidr" {
-  description = "Rango de direcciones de la VPC"
+variable "vnet_cidr" {
+  description = "Rango de direcciones de la red virtual"
   type        = string
   default     = "10.0.0.0/16"
 }
 
 variable "public_subnet_cidr" {
-  description = "Rango de la subred publica (frontend/servidor)"
+  description = "Rango de la subred publica (servidor web)"
   type        = string
   default     = "10.0.1.0/24"
 }
@@ -36,25 +41,25 @@ variable "admin_cidr" {
 
   validation {
     condition     = can(cidrhost(var.admin_cidr, 0)) && var.admin_cidr != "0.0.0.0/0"
-    error_message = "admin_cidr debe ser un CIDR valido y no puede ser 0.0.0.0/0 (minimo privilegio)."
+    error_message = "admin_cidr debe ser un CIDR valido (x.x.x.x/32) y no puede ser 0.0.0.0/0 (minimo privilegio)."
   }
 }
 
-variable "web_allowed_cidrs" {
-  description = "Quien puede acceder a la web por HTTP (puerto 80)"
-  type        = list(string)
-  default     = ["0.0.0.0/0"]
+variable "web_source_address" {
+  description = "Quien puede acceder a la web por HTTP (puerto 80). '*' = cualquiera."
+  type        = string
+  default     = "*"
 }
 
 # ---------- Computo ----------
-variable "instance_type" {
-  description = "Tipo de instancia EC2 (t3.small recomendado: el build de React necesita RAM)"
+variable "vm_size" {
+  description = "Tamano de la maquina virtual (Standard_B2s: 2 vCPU y 4 GB)"
   type        = string
-  default     = "t3.small"
+  default     = "Standard_B2s"
 }
 
 variable "ssh_public_key" {
-  description = "Contenido de tu clave PUBLICA SSH (fichero .pub)"
+  description = "Contenido de tu clave PUBLICA SSH RSA (fichero .pub)"
   type        = string
 }
 
@@ -64,16 +69,16 @@ variable "repo_url" {
 }
 
 variable "repo_branch" {
-  description = "Rama del repositorio que se despliega en la instancia"
+  description = "Rama del repositorio que se despliega en la maquina"
   type        = string
   default     = "main"
 }
 
 # ---------- Persistencia ----------
-variable "data_volume_size_gb" {
-  description = "Tamano del volumen EBS donde vive PostgreSQL (GB)"
+variable "data_disk_size_gb" {
+  description = "Tamano del disco donde vive PostgreSQL (GB)"
   type        = number
-  default     = 10
+  default     = 16
 }
 
 # ---------- Secretos (NUNCA con valor por defecto, NUNCA en Git) ----------

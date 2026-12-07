@@ -1,100 +1,101 @@
-data "aws_availability_zones" "available" {
-  state = "available"
+resource "azurerm_virtual_network" "this" {
+  name                = "${var.name}-vnet"
+  location            = var.location
+  resource_group_name = var.resource_group_name
+  address_space       = [var.vnet_cidr]
+  tags                = var.tags
 }
 
-resource "aws_vpc" "this" {
-  cidr_block           = var.vpc_cidr
-  enable_dns_support   = true
-  enable_dns_hostnames = true
-
-  tags = { Name = "${var.name}-vpc" }
+# Subred publica: aqui vive la maquina con la web
+resource "azurerm_subnet" "public" {
+  name                 = "publica"
+  resource_group_name  = var.resource_group_name
+  virtual_network_name = azurerm_virtual_network.this.name
+  address_prefixes     = [var.public_subnet_cidr]
 }
 
-resource "aws_internet_gateway" "this" {
-  vpc_id = aws_vpc.this.id
-
-  tags = { Name = "${var.name}-igw" }
+# Subred privada: sin salida a Internet. Reservada para una futura base de datos gestionada.
+resource "azurerm_subnet" "private" {
+  name                            = "privada"
+  resource_group_name             = var.resource_group_name
+  virtual_network_name            = azurerm_virtual_network.this.name
+  address_prefixes                = [var.private_subnet_cidr]
+  default_outbound_access_enabled = false
 }
 
-# Subred publica: aqui vive la instancia con la web
-resource "aws_subnet" "public" {
-  vpc_id                  = aws_vpc.this.id
-  cidr_block              = var.public_subnet_cidr
-  availability_zone       = data.aws_availability_zones.available.names[0]
-  map_public_ip_on_launch = true
-
-  tags = { Name = "${var.name}-public" }
-}
-
-# Subred privada: sin ruta a Internet. Reservada para una futura base de datos gestionada.
-resource "aws_subnet" "private" {
-  vpc_id                  = aws_vpc.this.id
-  cidr_block              = var.private_subnet_cidr
-  availability_zone       = data.aws_availability_zones.available.names[0]
-  map_public_ip_on_launch = false
-
-  tags = { Name = "${var.name}-private" }
-}
-
-resource "aws_route_table" "public" {
-  vpc_id = aws_vpc.this.id
+# Tabla de rutas publica: el trafico a Internet sale por Internet
+resource "azurerm_route_table" "public" {
+  name                = "${var.name}-rt-publica"
+  location            = var.location
+  resource_group_name = var.resource_group_name
+  tags                = var.tags
 
   route {
-    cidr_block = "0.0.0.0/0"
-    gateway_id = aws_internet_gateway.this.id
+    name           = "salida-internet"
+    address_prefix = "0.0.0.0/0"
+    next_hop_type  = "Internet"
   }
-
-  tags = { Name = "${var.name}-rt-public" }
 }
 
-# La tabla privada solo tiene la ruta local de la VPC (no hay NAT para evitar costes)
-resource "aws_route_table" "private" {
-  vpc_id = aws_vpc.this.id
+# Tabla de rutas privada: el trafico a Internet se descarta (next hop None)
+resource "azurerm_route_table" "private" {
+  name                = "${var.name}-rt-privada"
+  location            = var.location
+  resource_group_name = var.resource_group_name
+  tags                = var.tags
 
-  tags = { Name = "${var.name}-rt-private" }
+  route {
+    name           = "sin-salida"
+    address_prefix = "0.0.0.0/0"
+    next_hop_type  = "None"
+  }
 }
 
-resource "aws_route_table_association" "public" {
-  subnet_id      = aws_subnet.public.id
-  route_table_id = aws_route_table.public.id
+resource "azurerm_subnet_route_table_association" "public" {
+  subnet_id      = azurerm_subnet.public.id
+  route_table_id = azurerm_route_table.public.id
 }
 
-resource "aws_route_table_association" "private" {
-  subnet_id      = aws_subnet.private.id
-  route_table_id = aws_route_table.private.id
+resource "azurerm_subnet_route_table_association" "private" {
+  subnet_id      = azurerm_subnet.private.id
+  route_table_id = azurerm_route_table.private.id
 }
 
-# Grupo de seguridad con reglas INLINE (a proposito): asi Terraform detecta como
-# drift cualquier regla anadida a mano desde la consola, que es lo que pide el experimento.
-resource "aws_security_group" "web" {
-  name        = "${var.name}-web-sg"
-  description = "Acceso web HTTP publico y SSH solo desde la IP del administrador"
-  vpc_id      = aws_vpc.this.id
+# Grupo de seguridad con reglas INLINE (a proposito): asi Terraform detecta como drift
+# cualquier regla anadida a mano desde el portal, que es lo que pide el experimento.
+# Azure ya incluye por defecto: denegar todo el trafico entrante no declarado y permitir la salida.
+resource "azurerm_network_security_group" "web" {
+  name                = "${var.name}-web-nsg"
+  location            = var.location
+  resource_group_name = var.resource_group_name
+  tags                = var.tags
 
-  ingress {
-    description = "HTTP de la aplicacion"
-    from_port   = 80
-    to_port     = 80
-    protocol    = "tcp"
-    cidr_blocks = var.web_allowed_cidrs
+  security_rule {
+    name                       = "http-aplicacion"
+    priority                   = 100
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "80"
+    source_address_prefix      = var.web_source_address
+    destination_address_prefix = "*"
   }
 
-  ingress {
-    description = "SSH solo del administrador"
-    from_port   = 22
-    to_port     = 22
-    protocol    = "tcp"
-    cidr_blocks = [var.admin_cidr]
+  security_rule {
+    name                       = "ssh-administrador"
+    priority                   = 110
+    direction                  = "Inbound"
+    access                     = "Allow"
+    protocol                   = "Tcp"
+    source_port_range          = "*"
+    destination_port_range     = "22"
+    source_address_prefix      = var.admin_cidr
+    destination_address_prefix = "*"
   }
+}
 
-  # Salida abierta: necesaria para apt, docker pull y git clone
-  egress {
-    description = "Salida a Internet"
-    from_port   = 0
-    to_port     = 0
-    protocol    = "-1"
-    cidr_blocks = ["0.0.0.0/0"]
-  }
-
-  tags = { Name = "${var.name}-web-sg" }
+resource "azurerm_subnet_network_security_group_association" "public" {
+  subnet_id                 = azurerm_subnet.public.id
+  network_security_group_id = azurerm_network_security_group.web.id
 }

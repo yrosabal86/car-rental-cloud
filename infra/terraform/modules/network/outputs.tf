@@ -1,19 +1,15 @@
-output "vpc_id" {
-  value = aws_vpc.this.id
+output "vnet_id" {
+  value = azurerm_virtual_network.this.id
 }
 
 output "public_subnet_id" {
-  value = aws_subnet.public.id
+  value = azurerm_subnet.public.id
 }
 
 output "private_subnet_id" {
-  value = aws_subnet.private.id
+  value = azurerm_subnet.private.id
 }
 
-output "availability_zone" {
-  value = aws_subnet.public.availability_zone
-}
-
-output "web_security_group_id" {
-  value = aws_security_group.web.id
+output "nsg_name" {
+  value = azurerm_network_security_group.web.name
 }

@@ -1,33 +1,27 @@
-# Se ejecuta UNA sola vez, con estado local, para crear el bucket del estado remoto.
-data "aws_caller_identity" "current" {}
-
-resource "aws_s3_bucket" "state" {
-  bucket = "${var.project_name}-tfstate-${data.aws_caller_identity.current.account_id}"
+# Se ejecuta UNA sola vez, con estado local, para crear el almacen del estado remoto.
+resource "azurerm_resource_group" "state" {
+  name     = "rg-${var.project_name}-tfstate"
+  location = var.location
 }
 
-# Versionado: permite recuperar un estado anterior si algo se corrompe
-resource "aws_s3_bucket_versioning" "state" {
-  bucket = aws_s3_bucket.state.id
+# El nombre de una cuenta de almacenamiento debe ser unico en todo Azure: se deriva de la suscripcion
+resource "azurerm_storage_account" "state" {
+  name                            = "tfstate${substr(replace(var.subscription_id, "-", ""), 0, 12)}"
+  resource_group_name             = azurerm_resource_group.state.name
+  location                        = azurerm_resource_group.state.location
+  account_tier                    = "Standard"
+  account_replication_type        = "LRS"
+  min_tls_version                 = "TLS1_2"
+  allow_nested_items_to_be_public = false
 
-  versioning_configuration {
-    status = "Enabled"
+  # Versionado: permite recuperar un estado anterior si algo se corrompe
+  blob_properties {
+    versioning_enabled = true
   }
 }
 
-resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
-  bucket = aws_s3_bucket.state.id
-
-  rule {
-    apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
-    }
-  }
-}
-
-resource "aws_s3_bucket_public_access_block" "state" {
-  bucket                  = aws_s3_bucket.state.id
-  block_public_acls       = true
-  block_public_policy     = true
-  ignore_public_acls      = true
-  restrict_public_buckets = true
+resource "azurerm_storage_container" "state" {
+  name                  = "tfstate"
+  storage_account_id    = azurerm_storage_account.state.id
+  container_access_type = "private"
 }

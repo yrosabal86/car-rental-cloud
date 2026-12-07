@@ -1,3 +1,3 @@
-output "volume_id" {
-  value = aws_ebs_volume.data.id
+output "disk_id" {
+  value = azurerm_managed_disk.data.id
 }

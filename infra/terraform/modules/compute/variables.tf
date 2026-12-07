@@ -2,7 +2,15 @@ variable "name" {
   type = string
 }
 
-variable "instance_type" {
+variable "location" {
+  type = string
+}
+
+variable "resource_group_name" {
+  type = string
+}
+
+variable "vm_size" {
   type = string
 }
 
@@ -10,15 +18,11 @@ variable "subnet_id" {
   type = string
 }
 
-variable "security_group_id" {
-  type = string
-}
-
 variable "ssh_public_key" {
   type = string
 }
 
-variable "data_volume_id" {
+variable "data_disk_id" {
   type = string
 }
 
@@ -28,6 +32,10 @@ variable "repo_url" {
 
 variable "repo_branch" {
   type = string
+}
+
+variable "tags" {
+  type = map(string)
 }
 
 variable "postgres_password" {
