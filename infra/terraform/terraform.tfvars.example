@@ -1,0 +1,11 @@
+# Copia a terraform.tfvars (esta en .gitignore: NO se sube a Git) y rellena los valores.
+aws_region     = "eu-west-1"
+admin_cidr     = "203.0.113.25/32"                        # tu IP publica: curl ifconfig.me
+ssh_public_key = "ssh-ed25519 AAAA... tu_usuario@equipo"  # contenido de ~/.ssh/id_ed25519.pub
+repo_url       = "https://github.com/TU_USUARIO/car-rental-cloud.git"
+repo_branch    = "hito3-terraform"
+
+# Secretos: solo letras y numeros, minimo 16. Genera uno asi: openssl rand -hex 16
+postgres_password = "CAMBIAME_postgres_0123456789"
+jwt_secret        = "CAMBIAME_jwt_0123456789abcdef"
+internal_api_key  = "CAMBIAME_internal_0123456789"

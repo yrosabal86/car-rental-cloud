@@ -8,3 +8,14 @@ node_modules/
 frontend/dist/
 *.db
 .DS_Store
+
+# --- Terraform (Hito 3) ---
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+*.tfvars.json
+backend.hcl
+crash.log
+tfplan
+# Se SUBE: .terraform.lock.hcl, *.tfvars.example y backend.hcl.example

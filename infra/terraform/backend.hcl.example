@@ -1,0 +1,7 @@
+# Copia este fichero a backend.hcl y sustituye el nombre del bucket por el
+# que te devuelve `terraform output` en la carpeta bootstrap/.
+bucket       = "car-rental-tfstate-123456789012"
+key          = "hito3/terraform.tfstate"
+region       = "eu-west-1"
+encrypt      = true
+use_lockfile = true # bloqueo de estado nativo en S3 (evita dos apply simultaneos)

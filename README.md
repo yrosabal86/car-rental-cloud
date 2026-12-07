@@ -67,3 +67,9 @@ El pipeline de GitHub Actions se dispara automáticamente ante `push` y `pull_re
    ```bash
    docker compose down
    ```
+
+---
+
+## 4. Hito 3: Infraestructura como Código (Terraform)
+
+La infraestructura en AWS (red, cómputo, persistencia y estado remoto) se define con Terraform en [`infra/terraform/`](infra/terraform/). La documentación completa, incluido el experimento del patrón *Reconciler* (drift → plan → apply) y la verificación de `terraform destroy`, está en [`infra/terraform/README.md`](infra/terraform/README.md).

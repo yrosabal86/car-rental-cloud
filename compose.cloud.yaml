@@ -1,0 +1,11 @@
+# Ajustes SOLO para el despliegue en la nube (Hito 3). Se combina con compose.yaml:
+#   docker compose -f compose.yaml -f compose.cloud.yaml up -d --build
+services:
+  frontend:
+    ports:
+      - "80:8080" # web publica en el puerto 80 de la instancia
+
+  postgres:
+    volumes:
+      # Datos en el volumen EBS (montado en /mnt/data) en vez de en un volumen local de Docker
+      - /mnt/data/pgdata:/var/lib/postgresql/data
