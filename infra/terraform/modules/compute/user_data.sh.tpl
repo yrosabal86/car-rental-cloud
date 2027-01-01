@@ -40,8 +40,8 @@ POSTGRES_PASSWORD=${postgres_password}
 JWT_SECRET=${jwt_secret}
 INTERNAL_API_KEY=${internal_api_key}
 SEED_DEMO_DATA=true
+ADMIN_PASSWORD=${admin_password}
 ENVEOF
 chmod 600 .env
 
-# compose.yaml (hito 2) + compose.cloud.yaml (puerto 80 y datos en el disco)
-docker compose -f compose.yaml -f compose.cloud.yaml up -d --build
+# Los contenedores los arranca el workflow de CD (cd.yml) con las imagenes de GHCR

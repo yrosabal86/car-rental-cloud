@@ -16,5 +16,8 @@ terraform {
 provider "azurerm" {
   features {}
 
+  # El CD tiene permisos minimos y no puede registrar proveedores en la suscripcion
+  resource_provider_registrations = "none"
+
   subscription_id = var.subscription_id
 }
