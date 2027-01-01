@@ -109,3 +109,48 @@ Tras `terraform apply`, la regla manual desaparece y `terraform plan` confirma q
 
 ![Grupo de recursos inexistente](docs/hito3/img/06-destroy3.png)
 
+
+## 5. Hito 4: Despliegue Continuo, Reconciliación y Seguridad
+
+### 5.1 Pipeline de despliegue (`.github/workflows/cd.yml`)
+El CD se activa automáticamente cuando el CI termina con éxito en `main` (también admite lanzamiento manual). Tiene dos trabajos:
+
+1. **Reconciler (auditoría de drift):** ejecuta `terraform plan -detailed-exitcode` contra el estado remoto. Código 0: continúa. Código 2 (hay drift): se detiene.
+2. **Desplegar contenedores:** solo si la auditoría es correcta. La máquina virtual descarga de GHCR las imágenes `sha-<commit>` y recrea los contenedores.
+
+**Estrategia de actualización:** reemplazo inmutable de contenedores por imágenes versionadas. Al haber una sola máquina existe una breve interrupción. Si la nueva versión no supera las comprobaciones, el script intenta volver a la anterior.
+
+![CD en verde](docs/hito4/img/01-cd-verde.png)
+
+![Aplicación desplegada](docs/hito4/img/02-web-desplegada.png)
+
+### 5.2 Experimento de drift
+Se añadió a mano en el portal de Azure la regla `drift-manual` (puerto 8080) en el grupo de seguridad de red.
+
+![Regla manual](docs/hito4/img/03-regla-manual.png)
+
+El pipeline detectó la diferencia (código 2) y omitió el despliegue.
+
+![Drift detectado](docs/hito4/img/04-drift-detectado.png)
+
+Con `terraform apply` se eliminó la regla y la siguiente ejecución volvió a desplegar correctamente.
+
+![Reconciliación](docs/hito4/img/05-reconciliacion.png)
+
+![Ejecuciones del CD](docs/hito4/img/06-ejecuciones.png)
+
+### 5.3 Seguridad y secretos
+- **Sin contraseñas de Azure en GitHub:** el pipeline se autentica con OIDC mediante una identidad administrada, válida solo para la rama `main` de este repositorio.
+- **GitHub Secrets:** identificadores de Azure, cuenta del estado y el fichero `terraform.tfvars` (`TFVARS`), que no se sube al repositorio.
+- **Mínimo privilegio:** lectura en el grupo de recursos; un rol propio que permite leer la máquina y ejecutar comandos en ella; acceso de datos a la cuenta del estado de Terraform.
+- **Red:** el pipeline no usa SSH. El puerto 22 solo admite la IP del administrador.
+
+| Responsabilidad | Quién |
+|---|---|
+| Centros de datos, hardware, red física e hipervisor | Microsoft Azure |
+| Sistema operativo de la máquina, contenedores, reglas de red, identidades, secretos y datos | Alumna |
+
+### 5.4 Cumplimiento del RGPD
+La máquina virtual, el disco con la base de datos, el estado de Terraform y la identidad del pipeline están en `spaincentral` (España, Unión Europea). Las imágenes publicadas en GHCR contienen código, no datos de usuarios.
+
+**Limitación conocida:** la aplicación se sirve por HTTP, sin cifrado en tránsito. Antes de tratar datos personales reales habría que configurar HTTPS.
