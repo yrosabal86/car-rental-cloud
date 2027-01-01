@@ -1,11 +1,19 @@
-# Ajustes SOLO para el despliegue en la nube (Hito 3). Se combina con compose.yaml:
-#   docker compose -f compose.yaml -f compose.cloud.yaml up -d --build
+# Ajustes SOLO para la nube. Se combina con compose.yaml.
+# Las imagenes vienen de GHCR (las publica el CI); IMAGE_TAG lo fija el CD.
 services:
   frontend:
+    image: ghcr.io/yrosabal86/car-rental-frontend:${IMAGE_TAG:?falta IMAGE_TAG}
     ports:
-      - "80:8080" # web publica en el puerto 80 de la maquina
+      - "80:8080"
+
+  auth-service:
+    image: ghcr.io/yrosabal86/car-rental-auth-service:${IMAGE_TAG:?falta IMAGE_TAG}
+    environment:
+      BOOTSTRAP_ADMIN_PASSWORD: ${ADMIN_PASSWORD:?falta ADMIN_PASSWORD}
+
+  rental-service:
+    image: ghcr.io/yrosabal86/car-rental-rental-service:${IMAGE_TAG:?falta IMAGE_TAG}
 
   postgres:
     volumes:
-      # Datos en el disco gestionado (montado en /datos) en vez de en un volumen local de Docker
       - /datos/pgdata:/var/lib/postgresql/data

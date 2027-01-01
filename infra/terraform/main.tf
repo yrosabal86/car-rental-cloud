@@ -57,4 +57,5 @@ module "compute" {
   postgres_password = var.postgres_password
   jwt_secret        = var.jwt_secret
   internal_api_key  = var.internal_api_key
+  admin_password    = var.admin_password
 }

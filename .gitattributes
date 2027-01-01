@@ -1,0 +1,6 @@
+# Finales de linea LF: el script de arranque debe ser identico en Windows y en el runner Linux
+*.sh      text eol=lf
+*.tpl     text eol=lf
+*.tf      text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf

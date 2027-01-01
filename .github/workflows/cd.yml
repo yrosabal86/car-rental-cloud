@@ -1,0 +1,109 @@
+name: CD - Auditoria y despliegue en Azure
+
+on:
+  workflow_run:
+    workflows: ["CI - Cloud Native Build, Lint, Test & GHCR"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # necesario para iniciar sesion en Azure con OIDC (sin contrasenas)
+
+concurrency:
+  group: cd-produccion
+  cancel-in-progress: false
+
+env:
+  SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+  ARM_USE_OIDC: "true"
+  ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+jobs:
+  auditoria-drift:
+    name: Reconciler - auditoria de drift
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/terraform
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.2"
+          terraform_wrapper: false
+
+      - name: Crear terraform.tfvars desde el secreto
+        env:
+          TFVARS: ${{ secrets.TFVARS }}
+        run: printf '%s\n' "$TFVARS" > terraform.tfvars
+
+      - name: terraform init (estado remoto)
+        run: >-
+          terraform init -input=false
+          -backend-config="resource_group_name=rg-car-rental-tfstate"
+          -backend-config="storage_account_name=${{ secrets.TFSTATE_STORAGE_ACCOUNT }}"
+          -backend-config="container_name=tfstate"
+          -backend-config="key=hito3/terraform.tfstate"
+          -backend-config="use_azuread_auth=true"
+          -backend-config="use_oidc=true"
+
+      - name: terraform plan -detailed-exitcode
+        run: |
+          set +e
+          terraform plan -input=false -lock-timeout=5m -detailed-exitcode
+          codigo=$?
+          case $codigo in
+            0) echo "Sin drift: se puede desplegar." ;;
+            2) echo "::error::DRIFT detectado: la nube no coincide con el codigo. Despliegue detenido." ;;
+            *) echo "::error::terraform plan ha fallado." ;;
+          esac
+          exit $codigo
+
+  desplegar:
+    name: Desplegar contenedores
+    needs: auditoria-drift
+    runs-on: ubuntu-latest
+    steps:
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Actualizar la maquina virtual
+        run: |
+          cat > deploy.sh << EOF
+          set -eu
+          export HOME=/root
+          cloud-init status --wait || true
+          cd /opt/car-rental
+          git fetch --depth 1 origin $SHA
+          git checkout -f $SHA
+          ANTERIOR=\$(cat .image_tag 2>/dev/null || true)
+          export IMAGE_TAG=sha-${SHA:0:7}
+          C="docker compose -f compose.yaml -f compose.cloud.yaml"
+          \$C pull
+          if \$C up -d --no-build --wait --wait-timeout 180 && curl -fsS --retry 10 --retry-delay 3 --retry-all-errors http://localhost/api/rental/health; then
+            echo \$IMAGE_TAG > .image_tag
+            echo DESPLIEGUE_OK
+          elif [ -n "\$ANTERIOR" ]; then
+            echo "Fallo: se vuelve a \$ANTERIOR"
+            IMAGE_TAG=\$ANTERIOR \$C up -d --no-build --wait --wait-timeout 180
+          fi
+          EOF
+          az vm run-command invoke \
+            --resource-group rg-car-rental-hito3 --name car-rental-vm \
+            --command-id RunShellScript --scripts @deploy.sh \
+            --query "value[0].message" -o tsv | tee resultado.txt
+          # az devuelve exito aunque el script falle: se comprueba la marca
+          grep -q DESPLIEGUE_OK resultado.txt

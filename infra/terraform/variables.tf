@@ -114,3 +114,14 @@ variable "internal_api_key" {
     error_message = "Usa solo letras y numeros, minimo 16 caracteres."
   }
 }
+
+variable "admin_password" {
+  description = "Contrasena del administrador de la aplicacion (letras y numeros, minimo 16)"
+  type        = string
+  sensitive   = true
+
+  validation {
+    condition     = can(regex("^[A-Za-z0-9]{16,}$", var.admin_password))
+    error_message = "Usa solo letras y numeros, minimo 16 caracteres."
+  }
+}
